@@ -2,7 +2,7 @@ providers:
   - name: ollama-local
     type: openai_compatible
     base_url: "http://localhost:8080"
-    api_key: key_***
+    api_key_env_var: OLLAMA_LOCAL_KEY
     timeout: 2s
 
 models:

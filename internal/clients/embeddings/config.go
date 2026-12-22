@@ -11,7 +11,10 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-const ConfigEnvName = "EMBEDDINGS_CONFIG_BASE64"
+const (
+	ConfigEnvName     = "EMBEDDINGS_CONFIG_BASE64"
+	ConfigYAMLEnvName = "EMBEDDINGS_CONFIG_YAML"
+)
 
 type (
 	Config struct {
@@ -19,11 +22,12 @@ type (
 		Models    []ModelConfig    `yaml:"models"`
 	}
 	ProviderConfig struct {
-		Name    string        `yaml:"name"`
-		Type    ProviderType  `yaml:"type"`
-		BaseURL string        `yaml:"base_url"`
-		APIKey  string        `yaml:"api_key"`
-		Timeout time.Duration `yaml:"-"`
+		Name         string        `yaml:"name"`
+		Type         ProviderType  `yaml:"type"`
+		BaseURL      string        `yaml:"base_url"`
+		APIKeyEnvVar string        `yaml:"api_key_env_var"` // Name of the environment variable containing the API key.
+		APIKey       string        `yaml:"-"`
+		Timeout      time.Duration `yaml:"-"`
 
 		TimeoutRaw string `yaml:"timeout,omitempty"`
 	}
@@ -46,19 +50,24 @@ const (
 )
 
 func LoadConfigFromEnv() (Config, error) {
-	encoded := strings.TrimSpace(os.Getenv(ConfigEnvName))
-	if encoded == "" {
-		return Config{}, fmt.Errorf("%s is required", ConfigEnvName)
-	}
-
-	raw, err := base64.StdEncoding.DecodeString(encoded)
-	if err != nil {
-		return Config{}, fmt.Errorf("decode %s: %w", ConfigEnvName, err)
+	source := ConfigYAMLEnvName
+	raw := []byte(os.Getenv(source))
+	if strings.TrimSpace(string(raw)) == "" {
+		source = ConfigEnvName
+		encoded := strings.TrimSpace(os.Getenv(source))
+		if encoded == "" {
+			return Config{}, fmt.Errorf("%s or %s is required", ConfigYAMLEnvName, ConfigEnvName)
+		}
+		var err error
+		raw, err = base64.StdEncoding.DecodeString(encoded)
+		if err != nil {
+			return Config{}, fmt.Errorf("decode %s: %w", source, err)
+		}
 	}
 
 	var cfg Config
 	if err := yaml.Unmarshal(raw, &cfg); err != nil {
-		return Config{}, fmt.Errorf("parse %s yaml: %w", ConfigEnvName, err)
+		return Config{}, fmt.Errorf("parse %s yaml: %w", source, err)
 	}
 
 	if err := cfg.validateAndNormalize(); err != nil {
@@ -95,6 +104,28 @@ func (c *Config) validateAndNormalize() error {
 		if provider.BaseURL == "" {
 			return fmt.Errorf("embeddings provider %q base_url is required", provider.Name)
 		}
+		if strings.TrimSpace(provider.APIKeyEnvVar) == "" {
+			return fmt.Errorf(
+				"embeddings provider %q api_key_env_var is required (name of the API key environment variable)",
+				provider.Name,
+			)
+		}
+		apiKey, exists := os.LookupEnv(provider.APIKeyEnvVar)
+		if !exists {
+			return fmt.Errorf(
+				"embeddings provider %q API key environment variable %q is not set",
+				provider.Name,
+				provider.APIKeyEnvVar,
+			)
+		}
+		if strings.TrimSpace(apiKey) == "" {
+			return fmt.Errorf(
+				"embeddings provider %q API key environment variable %q is empty",
+				provider.Name,
+				provider.APIKeyEnvVar,
+			)
+		}
+		provider.APIKey = apiKey
 		if provider.TimeoutRaw == "" {
 			provider.Timeout = defaultProviderTimeout
 			continue

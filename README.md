@@ -37,16 +37,18 @@ Configuration is read from environment variables in `internal/app/config.go`.
 | `SERVER_API_PORT` | `8000` | HTTP API port. |
 | `SERVER_HEALTHCHECK_PORT` | `8081` | Liveness/readiness probes port. |
 | `SERVER_METRICS_PORT` | `9090` | Reserved metrics port. |
-| `EMBEDDINGS_CONFIG_BASE64` | required | Base64-encoded YAML embedding providers and model allowlist. |
-Embedding configuration is loaded by `internal/clients/embeddings` from
-`EMBEDDINGS_CONFIG_BASE64`. The decoded YAML shape is:
+| `EMBEDDINGS_CONFIG_YAML` | | YAML embedding providers and model allowlist. Takes precedence over `EMBEDDINGS_CONFIG_BASE64`. |
+| `EMBEDDINGS_CONFIG_BASE64` | required if YAML is unset | Base64-encoded YAML embedding providers and model allowlist. |
+
+Embedding configuration is loaded by `internal/clients/embeddings` at startup.
+The YAML shape is:
 
 ```yaml
 providers:
   - name: openai
     type: openai_compatible
     base_url: https://api.openai.com/v1
-    api_key: secret
+    api_key_env_var: OPENAI_API_KEY
     timeout: 30s
 models:
   - name: text-embedding-3-small
@@ -60,6 +62,12 @@ models:
 
 Only enabled models from this allowlist are exposed by `GET /models` and accepted
 by `POST /generate`.
+
+`api_key_env_var` names the environment variable containing the provider's API
+key. Set that variable in the service environment before startup (for example,
+`OPENAI_API_KEY`). Every configured provider requires a non-empty key. The service
+loads the key once at startup and exits with a configuration error if the
+variable is missing or empty.
 
 ## Commands
 
@@ -176,9 +184,11 @@ Logs are emitted as JSON and include the application version.
 
 ## Kubernetes
 
-Kubernetes manifests are under `deploy/` and use the `go-template` namespace.
-Before applying them, provide a `go-template-postgres` Secret in that
-namespace with the keys `host`, `port`, `database`, `username`, and `password`.
+Kubernetes manifests are under `deploy/` and use the `embedding-system` namespace.
+The Deployment reads the provider YAML from `providers-config` and supplies
+`OLLAMA_LOCAL_KEY` as an example environment variable. Replace the example value
+with a reference to a Kubernetes Secret containing the real key and add
+corresponding environment variables for any additional providers.
 
 The manifests use `docker.io/fr33dman/go-template:latest` as the template
 image. Override it in an application overlay or update the `images` section in

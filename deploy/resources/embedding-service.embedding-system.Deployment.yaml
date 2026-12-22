@@ -39,11 +39,13 @@ spec:
               value: "8081"
             - name: SERVER_METRICS_PORT
               value: "9090"
-            - name: EMBEDDINGS_CONFIG_BASE64
+            - name: EMBEDDINGS_CONFIG_YAML
               valueFrom:
                 secretKeyRef:
                   name: providers-config
                   key: providers-config.yaml
+            - name: OLLAMA_LOCAL_KEY
+              value: example
           ports:
             - name: api
               containerPort: 8000
