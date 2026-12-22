@@ -10,7 +10,6 @@ Replace this paragraph with the project-specific description: what the service o
 - PostgreSQL queries generated with `sqlc`.
 - Goose migrations.
 - Transaction helper for PostgreSQL-backed use cases.
-- Transactional outbox adapter based on `gobox`.
 - JSON logging with build metadata.
 - Liveness/readiness probes.
 - Docker image build with version, commit hash, and build time.
